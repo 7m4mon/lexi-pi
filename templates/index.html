@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeXI GPIO Header</title>
+  <link rel="icon" href="/static/favicon.ico" type="image/x-icon">
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      background: #f5f7fb;
+      color: #1f2937;
+    }
+    .page {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    h1 {
+      margin: 0 0 8px 0;
+    }
+    .sub {
+      margin-bottom: 16px;
+      color: #4b5563;
+    }
+    .banner {
+      display: none;
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+    }
+    .banner.error {
+      display: block;
+      background: #fee2e2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(360px, 520px) 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    .board, .legend {
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.08);
+      padding: 18px;
+    }
+    .header-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px 14px;
+    }
+    .pin {
+      border: 1px solid #e5e7eb;
+      border-radius: 12px;
+      padding: 10px;
+      min-height: 122px;
+      background: #f9fafb;
+    }
+    .pin.power { background: #fff7ed; }
+    .pin.gnd { background: #f3f4f6; }
+    .pin.gpio { background: #eff6ff; }
+    .pin-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .pin-no {
+      font-size: 12px;
+      color: #6b7280;
+    }
+    .pin-name {
+      font-weight: 700;
+    }
+    .pin-meta {
+      font-size: 12px;
+      color: #4b5563;
+      margin-bottom: 8px;
+      min-height: 18px;
+    }
+    .status {
+      font-size: 13px;
+      margin-bottom: 8px;
+      white-space: pre-wrap;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    button {
+      border: 1px solid #d1d5db;
+      background: white;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:hover { background: #f3f4f6; }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .legend ul {
+      margin: 10px 0 0 20px;
+      padding: 0;
+    }
+    code {
+      background: #f3f4f6;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+    @media (max-width: 960px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <h1>LeXI GPIO Header Dashboard</h1>
+    <div class="sub">Raspberry Pi 40-pin header layout. Left and right columns follow the physical header order.</div>
+    <div id="banner" class="banner"></div>
+
+    <div class="layout">
+      <section class="board">
+        <div id="header-grid" class="header-grid"></div>
+      </section>
+
+      <aside class="legend">
+        <h2>Notes</h2>
+        <ul>
+          <li><strong>GPIO2 / GPIO3</strong> have fixed physical pull-up resistors. <code>IN↓</code> is disabled.</li>
+          <li>Power and GND pins are shown for reference and are not controllable.</li>
+          <li><code>IN↑</code> means input with pull-up, <code>IN↓</code> means input with pull-down.</li>
+          <li><code>OUT0</code> and <code>OUT1</code> configure the pin as output and drive Low/High.</li>
+          <li><code>TOGGLE</code> flips an already-configured output pin.</li>
+        </ul>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const headerRows = {{ header_rows | tojson }};
+    const grid = document.getElementById('header-grid');
+    const banner = document.getElementById('banner');
+    let latestState = {};
+
+    function showError(message) {
+      banner.textContent = message;
+      banner.className = 'banner error';
+    }
+
+    function clearError() {
+      banner.textContent = '';
+      banner.className = 'banner';
+    }
+
+    function fixedPullUp(pin) {
+      return pin === 2 || pin === 3;
+    }
+
+    function noteForPin(pin, kind) {
+      if (kind !== 'gpio') return '';
+      if (fixedPullUp(pin)) return 'fixed pull-up / I²C';
+      return '';
+    }
+
+    function statusText(pin, kind) {
+      if (kind !== 'gpio') return 'Reference only';
+      const s = latestState[String(pin)] || {};
+      if (!s.configured) return 'Not configured';
+      if (s.dir === 'IN') return `DIR: IN | PULL: ${(s.pull || '').toUpperCase()} | VAL: ${s.value}`;
+      if (s.dir === 'OUT') return `DIR: OUT | VAL: ${s.value}`;
+      return 'Unknown';
+    }
+
+    function send(msg) {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(msg));
+      }
+    }
+
+    function actionButtons(pin, kind) {
+      const wrap = document.createElement('div');
+      wrap.className = 'actions';
+      if (kind !== 'gpio') return wrap;
+
+      const buttons = [
+        ['IN↑', () => send({ action: 'set_input', pin, pull: 'up' }), false],
+        ['IN↓', () => send({ action: 'set_input', pin, pull: 'down' }), fixedPullUp(pin)],
+        ['OUT0', () => send({ action: 'set_output', pin, initial: 0 }), false],
+        ['OUT1', () => send({ action: 'set_output', pin, initial: 1 }), false],
+        ['TOGGLE', () => send({ action: 'toggle', pin }), false],
+      ];
+
+      for (const [label, handler, disabled] of buttons) {
+        const btn = document.createElement('button');
+        btn.textContent = label;
+        btn.disabled = disabled;
+        btn.onclick = handler;
+        wrap.appendChild(btn);
+      }
+      return wrap;
+    }
+
+    function render() {
+      grid.innerHTML = '';
+      for (const row of headerRows) {
+        const [lNo, lName, lPin, lKind, rNo, rName, rPin, rKind] = row;
+        for (const [no, name, pin, kind] of [[lNo, lName, lPin, lKind], [rNo, rName, rPin, rKind]]) {
+          const card = document.createElement('div');
+          card.className = `pin ${kind}`;
+
+          const top = document.createElement('div');
+          top.className = 'pin-top';
+          top.innerHTML = `<div class="pin-name">${name}</div><div class="pin-no">Pin ${no}</div>`;
+
+          const meta = document.createElement('div');
+          meta.className = 'pin-meta';
+          meta.textContent = pin !== null ? `BCM ${pin}${noteForPin(pin, kind) ? ' · ' + noteForPin(pin, kind) : ''}` : kind.toUpperCase();
+
+          const status = document.createElement('div');
+          status.className = 'status';
+          status.textContent = statusText(pin, kind);
+
+          card.appendChild(top);
+          card.appendChild(meta);
+          card.appendChild(status);
+          card.appendChild(actionButtons(pin, kind));
+          grid.appendChild(card);
+        }
+      }
+    }
+
+    const wsScheme = location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(`${wsScheme}://${location.host}/ws`);
+
+    ws.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+      if (msg.type === 'state') {
+        latestState = msg.pins || {};
+        render();
+        return;
+      }
+      if (msg.type === 'error') {
+        showError(`GPIO${msg.pin ?? '?'}: ${msg.message}`);
+        return;
+      }
+      if (msg.type === 'ack') {
+        clearError();
+      }
+    };
+
+    ws.onclose = () => {
+      showError('WebSocket disconnected. Please reload the page.');
+    };
+
+    render();
+  </script>
+</body>
+</html>

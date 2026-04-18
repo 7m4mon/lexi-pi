@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ hostname }} GPIO Header</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #111827;
+      --panel: #1f2937;
+      --muted: #9ca3af;
+      --text: #f9fafb;
+      --line: #374151;
+      --gpio: #2563eb;
+      --power: #7c3aed;
+      --ground: #4b5563;
+      --warn: #b45309;
+      --ok: #059669;
+      --shadow: rgba(0,0,0,0.25);
+    }
+    body {
+      margin: 0;
+      font-family: system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .page {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    h1 {
+      margin-bottom: 8px;
+      font-size: 1.8rem;
+    }
+    .subtitle {
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+    .notice {
+      background: #1e293b;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 18px;
+      color: #d1d5db;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(360px, 520px) minmax(300px, 1fr);
+      gap: 20px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: 0 8px 24px var(--shadow);
+      overflow: hidden;
+    }
+    .panel h2 {
+      margin: 0;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+      font-size: 1rem;
+    }
+    .header-grid {
+      padding: 16px;
+      display: grid;
+      gap: 8px;
+    }
+    .header-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .pin {
+      border-radius: 12px;
+      padding: 10px 12px;
+      min-height: 82px;
+      border: 1px solid rgba(255,255,255,0.08);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .pin.gpio { background: rgba(37, 99, 235, 0.18); }
+    .pin.power { background: rgba(124, 58, 237, 0.20); }
+    .pin.ground { background: rgba(75, 85, 99, 0.34); }
+    .pin-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.82rem;
+      color: #d1d5db;
+    }
+    .pin-name {
+      font-weight: 700;
+      font-size: 0.96rem;
+      line-height: 1.25;
+    }
+    .pin-meta {
+      font-size: 0.82rem;
+      color: #d1d5db;
+    }
+    .pin-state {
+      font-size: 0.8rem;
+      color: #e5e7eb;
+      min-height: 1.2em;
+    }
+    .pin-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pin-actions button {
+      border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(0,0,0,0.18);
+      color: white;
+      border-radius: 999px;
+      padding: 5px 9px;
+      cursor: pointer;
+      font-size: 0.74rem;
+    }
+    .pin-actions button:hover { background: rgba(255,255,255,0.12); }
+    .pin:not(.gpio) .pin-actions { display: none; }
+    .legend, .status-list {
+      padding: 16px;
+      display: grid;
+      gap: 10px;
+    }
+    .legend-item, .status-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #e5e7eb;
+      font-size: 0.9rem;
+    }
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      display: inline-block;
+    }
+    .swatch.gpio { background: rgba(37,99,235,0.9); }
+    .swatch.power { background: rgba(124,58,237,0.95); }
+    .swatch.ground { background: rgba(107,114,128,0.95); }
+    .swatch.ok { background: rgba(5,150,105,0.95); }
+    .swatch.warn { background: rgba(180,83,9,0.95); }
+    .small {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+    .summary-box {
+      padding: 16px;
+      border-top: 1px solid var(--line);
+      color: #e5e7eb;
+      display: grid;
+      gap: 8px;
+    }
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <h1>{{ hostname }} GPIO Header</h1>
+    <div class="subtitle">Raspberry Pi 40-pin header layout. Left and right match the real header orientation.</div>
+
+    <div class="notice">
+      Web から全ヘッダGPIOを触れます。I2C / UART / SPI / ID_SD / ID_SC も表示しています。使用中の機能と競合するピンは注意して操作してください。
+    </div>
+
+    <div class="layout">
+      <section class="panel">
+        <h2>40-pin Header</h2>
+        <div class="header-grid">
+          {% for row in rows %}
+          <div class="header-row">
+            {% for side in [row.left, row.right] %}
+            <div class="pin {{ side.type }}" data-physical="{{ side.physical }}" {% if side.type == 'gpio' %}data-bcm="{{ side.bcm }}"{% endif %}>
+              <div>
+                <div class="pin-top">
+                  <span>Pin {{ side.physical }}</span>
+                  {% if side.type == 'gpio' %}<span>BCM {{ side.bcm }}</span>{% endif %}
+                </div>
+                <div class="pin-name">{{ side.label }}</div>
+                <div class="pin-state" id="state-{{ side.bcm if side.type == 'gpio' else 'p' ~ side.physical }}">
+                  {% if side.type == 'gpio' %}Not initialized{% else %}{{ side.type|capitalize }}{% endif %}
+                </div>
+              </div>
+              <div class="pin-actions">
+                {% if side.type == 'gpio' %}
+                <button data-action="config-in-up" data-pin="{{ side.bcm }}">IN↑</button>
+                <button data-action="config-in-down" data-pin="{{ side.bcm }}">IN↓</button>
+                <button data-action="config-out-low" data-pin="{{ side.bcm }}">OUT 0</button>
+                <button data-action="config-out-high" data-pin="{{ side.bcm }}">OUT 1</button>
+                <button data-action="toggle" data-pin="{{ side.bcm }}">TOGGLE</button>
+                {% endif %}
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Legend / Summary</h2>
+        <div class="legend">
+          <div class="legend-item"><span class="swatch gpio"></span> GPIO</div>
+          <div class="legend-item"><span class="swatch power"></span> Power rail</div>
+          <div class="legend-item"><span class="swatch ground"></span> Ground</div>
+          <div class="legend-item"><span class="swatch ok"></span> Output / initialized</div>
+          <div class="legend-item"><span class="swatch warn"></span> Input or special function in use</div>
+        </div>
+        <div class="summary-box">
+          <div id="summary-total">GPIO count: --</div>
+          <div id="summary-init">Initialized: --</div>
+          <div id="summary-out">Output High: --</div>
+          <div id="summary-in">Inputs: --</div>
+          <div class="small">SCPI 側で設定した状態も、この画面で追従表示されます。</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    let ws;
+    let latestState = {};
+
+    function stateText(snapshot) {
+      if (!snapshot || !snapshot.initialized) return 'Not initialized';
+      if (snapshot.dir === 'IN') {
+        return `DIR:IN PULL:${(snapshot.pull || '').toUpperCase()} VAL:${snapshot.value}`;
+      }
+      return `DIR:OUT VAL:${snapshot.value}`;
+    }
+
+    function renderState(state) {
+      latestState = state || {};
+      let total = 0;
+      let initialized = 0;
+      let outHigh = 0;
+      let inputs = 0;
+
+      for (const [bcm, snapshot] of Object.entries(latestState)) {
+        total += 1;
+        const el = document.getElementById(`state-${bcm}`);
+        if (el) el.textContent = stateText(snapshot);
+        if (snapshot && snapshot.initialized) {
+          initialized += 1;
+          if (snapshot.dir === 'IN') inputs += 1;
+          if (snapshot.dir === 'OUT' && Number(snapshot.value) === 1) outHigh += 1;
+        }
+      }
+
+      document.getElementById('summary-total').textContent = `GPIO count: ${total}`;
+      document.getElementById('summary-init').textContent = `Initialized: ${initialized}`;
+      document.getElementById('summary-out').textContent = `Output High: ${outHigh}`;
+      document.getElementById('summary-in').textContent = `Inputs: ${inputs}`;
+    }
+
+    async function postJson(url, payload) {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || `HTTP ${res.status}`);
+        return null;
+      }
+      return res.json();
+    }
+
+    async function handleButton(action, pin) {
+      pin = Number(pin);
+      switch (action) {
+        case 'config-in-up':
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({action: 'config_in', pin, pull: 'up'}));
+          } else {
+            await postJson('/api/gpio/config', {pin, direction: 'IN', pull: 'up', initial: 0});
+          }
+          break;
+        case 'config-in-down':
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({action: 'config_in', pin, pull: 'down'}));
+          } else {
+            await postJson('/api/gpio/config', {pin, direction: 'IN', pull: 'down', initial: 0});
+          }
+          break;
+        case 'config-out-low':
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({action: 'config_out', pin, initial: 0}));
+          } else {
+            await postJson('/api/gpio/config', {pin, direction: 'OUT', pull: 'up', initial: 0});
+          }
+          break;
+        case 'config-out-high':
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({action: 'config_out', pin, initial: 1}));
+          } else {
+            await postJson('/api/gpio/config', {pin, direction: 'OUT', pull: 'up', initial: 1});
+          }
+          break;
+        case 'toggle':
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({action: 'toggle', pin}));
+          } else {
+            await postJson('/api/gpio/toggle', {pin});
+          }
+          break;
+      }
+    }
+
+    function connectWebSocket() {
+      ws = new WebSocket(`ws://${location.host}/ws`);
+      ws.onmessage = (event) => renderState(JSON.parse(event.data));
+      ws.onclose = () => setTimeout(connectWebSocket, 1000);
+    }
+
+    document.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-action]');
+      if (!button) return;
+      handleButton(button.dataset.action, button.dataset.pin);
+    });
+
+    async function bootstrap() {
+      const res = await fetch('/api/gpio');
+      renderState(await res.json());
+      connectWebSocket();
+    }
+
+    bootstrap();
+  </script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+{
+  "hostname": "lexi-001",
+  "http_port": 8080,
+  "scpi_port": 5025,
+  "led_pin": 21,
+  "interface": "eth0",
+  "model": "LeXI-01",
+  "fw_version": "1.0.0",
+  "serial": "SN001",
+  "lxi_class": "LXI Class C v1.6",
+  "watch_pins": {
+    "4":  { "dir": "OUT", "initial": 0 },
+    "5":  { "dir": "OUT", "initial": 0 },
+    "6":  { "dir": "OUT", "initial": 0 },
+
+    "12": { "dir": "OUT", "initial": 0 },
+    "13": { "dir": "OUT", "initial": 0 },
+
+    "16": { "dir": "OUT", "initial": 0 },
+    "17": { "dir": "OUT", "initial": 0 },
+    "18": { "dir": "OUT", "initial": 0 },
+    "19": { "dir": "OUT", "initial": 0 },
+    "20": { "dir": "OUT", "initial": 0 },
+
+    "22": { "dir": "OUT", "initial": 0 },
+    "23": { "dir": "OUT", "initial": 0 },
+    "24": { "dir": "OUT", "initial": 0 },
+    "25": { "dir": "OUT", "initial": 0 },
+    "26": { "dir": "OUT", "initial": 0 },
+    "27": { "dir": "OUT", "initial": 0 }
+  }
+}
